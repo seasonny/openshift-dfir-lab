@@ -16,7 +16,7 @@ oc --context="$CTX" whoami --show-server
 oc --context="$CTX" -n "$NS" get pod "$POD" -o wide
 ```
 
-確認目標正確後再貼上。日誌收集涵蓋各容器。若沒有上一次容器執行紀錄，`application-previous.stderr` 會保留診斷訊息。
+確認目標正確後再貼上。日誌收集涵蓋各容器。若沒有上一次容器執行紀錄，`application-previous.log.stderr` 會保留診斷訊息。
 
 ```bash
 umask 077
