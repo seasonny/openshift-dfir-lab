@@ -1,0 +1,8 @@
+{"log_time": "2026-11-23T09:05:06.891721052Z", "time": "2026-11-23T09:05:06.891643+00:00", "pod": "incident-app-old", "event": "started"}
+{"log_time": "2026-11-23T09:05:07.320074463Z", "time": "2026-11-23T09:05:07.320011+00:00", "pod": "incident-app-old", "event": "http", "method": "GET", "path": "/healthz", "http_code": 200}
+{"log_time": "2026-11-23T09:05:09.319601491Z", "time": "2026-11-23T09:05:09.319531+00:00", "pod": "incident-app-old", "event": "http", "method": "GET", "path": "/healthz", "http_code": 200}
+{"log_time": "2026-11-23T09:05:11.318526495Z", "time": "2026-11-23T09:05:11.318463+00:00", "pod": "incident-app-old", "event": "http", "method": "GET", "path": "/healthz", "http_code": 200}
+{"log_time": "2026-11-23T09:05:12.888751630Z", "time": "2026-11-23T09:05:12.888651+00:00", "pod": "incident-app-old", "event": "synthetic_incident", "marker_sha256": "c6083ada36c8ddfd99d6ec3a263b89fcfdfea523335cc19baa8d3a5de13e0f3c"}
+{"log_time": "2026-11-23T09:05:12.888786125Z", "time": "2026-11-23T09:05:12.888744+00:00", "pod": "incident-app-old", "event": "http", "method": "POST", "path": "/incident", "http_code": 200}
+{"log_time": "2026-11-23T09:05:13.318817175Z", "time": "2026-11-23T09:05:13.318747+00:00", "pod": "incident-app-old", "event": "http", "method": "GET", "path": "/healthz", "http_code": 200}
+{"log_time": "2026-11-23T09:05:15.319672184Z", "time": "2026-11-23T09:05:15.319609+00:00", "pod": "incident-app-old", "event": "http", "method": "GET", "path": "/healthz", "http_code": 200}

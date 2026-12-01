@@ -1,0 +1,22 @@
+{
+  "metadata": {
+    "namespace": "dfir-lab-example",
+    "name": "incident-app-example-old",
+    "uid": "00000000-0000-4000-8000-000000000001"
+  },
+  "status": {
+    "containerStatuses": [
+      {
+        "name": "app",
+        "containerID": "cri-o://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    ],
+    "conditions": [
+      {
+        "type": "Ready",
+        "status": "True",
+        "lastTransitionTime": "2025-01-15T09:00:00Z"
+      }
+    ]
+  }
+}

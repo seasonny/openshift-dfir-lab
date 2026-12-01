@@ -1,0 +1,23 @@
+{
+  "checkpointed": "2026-11-23T09:05:17.655647145Z",
+  "pod_uid": "poc-pod-uid-01",
+  "checkpoint_uid_matches_pod": true,
+  "checkpoint_container_id_matches_pod": true,
+  "namespace_pid": 1,
+  "comm": "python3",
+  "source_page_size_from_auxv": 4096,
+  "marker_hash_matches": true,
+  "sockets": [
+    {
+      "pid": 1,
+      "fd": 3,
+      "protocol": "TCP",
+      "state": "LISTEN",
+      "local_address": [
+        "0.0.0.0"
+      ],
+      "local_port": 8080
+    }
+  ],
+  "container_id": "poc-container-01"
+}

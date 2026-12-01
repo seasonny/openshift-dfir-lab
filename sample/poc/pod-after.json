@@ -1,0 +1,22 @@
+{
+  "metadata": {
+    "name": "incident-app-new",
+    "namespace": "poc-dfir",
+    "uid": "poc-pod-uid-02"
+  },
+  "status": {
+    "containerStatuses": [
+      {
+        "name": "app",
+        "containerID": "poc-container-02"
+      }
+    ],
+    "conditions": [
+      {
+        "type": "Ready",
+        "status": "True",
+        "lastTransitionTime": "2026-11-23T09:05:28Z"
+      }
+    ]
+  }
+}

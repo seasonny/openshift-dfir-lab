@@ -1,0 +1,7 @@
+UTC	來源	觀察	證據索引
+2025-01-15T09:00:10Z	API audit	lab-operator 對舊 Pod exec HTTP 101	00000000-0000-4000-9000-000000000001
+2025-01-15T09:00:11Z	應用事件	合成 marker SHA-256 相符	incident.json
+2025-01-15T09:00:20Z	Checkpoint 摘要	舊 Pod UID、container ID 相符。PID 1 的 FD 3 監聽 0.0.0.0:8080	checkpoint-summary.json
+2025-01-15T09:01:05Z	API audit	lab-operator 對舊 Pod delete HTTP 200	00000000-0000-4000-9000-000000000002
+2025-01-15T09:01:15Z	Pod 狀態	新 UID，Ready=True	pod-after.json
+2025-01-15T09:01:19Z	應用 /status	新 Pod 已無合成 marker 與檔案	replacement-status.json

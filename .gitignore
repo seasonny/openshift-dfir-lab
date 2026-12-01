@@ -1,0 +1,17 @@
+.DS_Store
+.env
+.env.*
+.kube/
+.tools/
+evidence/
+review/
+__pycache__/
+*.pyc
+*.tar
+!/sample/poc/checkpoint.tar
+*.tar.*
+*.zip
+*.img
+*.pem
+*.key
+*kubeconfig*

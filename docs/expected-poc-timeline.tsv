@@ -1,0 +1,9 @@
+UTC	來源	觀察	證據索引
+2026-11-23T09:05:06.311591Z	Kubernetes Events	舊 Pod 已排程	events.json
+2026-11-23T09:05:12.579348Z	API audit	operator-01 對舊 Pod exec HTTP 101	poc-audit-017
+2026-11-23T09:05:12.888651+00:00	應用日誌	合成 marker SHA-256 與事件紀錄相符	application.jsonl / incident.json
+2026-11-23T09:05:17Z	checkpointctl	公開樣本對應舊 Pod。PID 1 的 FD 3 監聽 TCP 8080	inspect.json
+2026-11-23T09:05:26.840346Z	API audit	operator-01 對舊 Pod delete HTTP 200	poc-audit-025
+2026-11-23T09:05:28Z	Pod 狀態	新 UID，Ready=True	pod-after.json
+2026-11-23T09:05:57.520400Z	API audit	node-01 對舊 Pod delete HTTP 200	poc-audit-044
+2026-11-23T09:06:00.683527+00:00	應用 /status	新 Pod 已無合成 marker 與檔案	replacement-status.json

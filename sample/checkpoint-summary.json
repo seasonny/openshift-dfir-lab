@@ -1,0 +1,36 @@
+{
+  "time": "2025-01-15T09:00:20Z",
+  "pod_uid": "00000000-0000-4000-8000-000000000001",
+  "container_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "process_tree": [
+    {
+      "pid": 1,
+      "comm": "python3",
+      "files_id": 2
+    }
+  ],
+  "fd_table": [
+    {
+      "files_id": 2,
+      "fd": 3,
+      "type": "INETSK",
+      "id": 33
+    }
+  ],
+  "sockets": [
+    {
+      "id": 33,
+      "protocol": "TCP",
+      "state": "LISTEN",
+      "address": "0.0.0.0",
+      "port": 8080
+    }
+  ],
+  "auxv": [
+    [
+      6,
+      4096
+    ]
+  ],
+  "marker_bytes_hex": "444649525f5055424c49435f4c41425f4d41524b4552"
+}

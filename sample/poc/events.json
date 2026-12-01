@@ -1,0 +1,91 @@
+{
+  "items": [
+    {
+      "involvedObject": {
+        "kind": "Pod",
+        "namespace": "poc-dfir",
+        "name": "incident-app-old",
+        "uid": "poc-pod-uid-01"
+      },
+      "reason": "Scheduled",
+      "type": "Normal",
+      "eventTime": "2026-11-23T09:05:06.311591Z"
+    },
+    {
+      "involvedObject": {
+        "kind": "Pod",
+        "namespace": "poc-dfir",
+        "name": "incident-app-old",
+        "uid": "poc-pod-uid-01"
+      },
+      "reason": "AddedInterface",
+      "type": "Normal",
+      "firstTimestamp": "2026-11-23T09:05:06Z",
+      "lastTimestamp": "2026-11-23T09:05:06Z",
+      "count": 1
+    },
+    {
+      "involvedObject": {
+        "kind": "Pod",
+        "namespace": "poc-dfir",
+        "name": "incident-app-old",
+        "uid": "poc-pod-uid-01"
+      },
+      "reason": "Pulled",
+      "type": "Normal",
+      "firstTimestamp": "2026-11-23T09:05:06Z",
+      "lastTimestamp": "2026-11-23T09:05:06Z",
+      "count": 1
+    },
+    {
+      "involvedObject": {
+        "kind": "Pod",
+        "namespace": "poc-dfir",
+        "name": "incident-app-old",
+        "uid": "poc-pod-uid-01"
+      },
+      "reason": "Created",
+      "type": "Normal",
+      "firstTimestamp": "2026-11-23T09:05:06Z",
+      "lastTimestamp": "2026-11-23T09:05:06Z",
+      "count": 1
+    },
+    {
+      "involvedObject": {
+        "kind": "Pod",
+        "namespace": "poc-dfir",
+        "name": "incident-app-old",
+        "uid": "poc-pod-uid-01"
+      },
+      "reason": "Started",
+      "type": "Normal",
+      "firstTimestamp": "2026-11-23T09:05:06Z",
+      "lastTimestamp": "2026-11-23T09:05:06Z",
+      "count": 1
+    },
+    {
+      "involvedObject": {
+        "kind": "ReplicaSet",
+        "namespace": "poc-dfir",
+        "name": "incident-app-replicaset"
+      },
+      "reason": "SuccessfulCreate",
+      "type": "Normal",
+      "firstTimestamp": "2026-11-23T09:05:06Z",
+      "lastTimestamp": "2026-11-23T09:05:06Z",
+      "count": 1
+    },
+    {
+      "involvedObject": {
+        "kind": "Deployment",
+        "namespace": "poc-dfir",
+        "name": "incident-app"
+      },
+      "reason": "ScalingReplicaSet",
+      "type": "Normal",
+      "firstTimestamp": "2026-11-23T09:05:06Z",
+      "lastTimestamp": "2026-11-23T09:05:06Z",
+      "count": 1
+    }
+  ]
+}
