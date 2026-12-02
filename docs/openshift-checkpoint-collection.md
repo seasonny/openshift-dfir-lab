@@ -17,31 +17,36 @@
 
 ## 1. 固定目標並保存現場
 
-先依 B 的步驟 1 保存 Pod 與周邊證據，記下 `$CAPTURE` 的實際路徑。本頁請另開終端，從 repo 根目錄執行 `bash`，貼上 B 印出的四行設定。若是從自己的紀錄接續，可改好下方的四行再貼上。 [B 的基礎採證](openshift-evidence.md#1-指定目標並保存日誌與狀態)
+先依 B 的步驟 1 保存 Pod 與周邊證據，再複製 B 的步驟 2 印出的設定。本頁請另開終端，從 repo 根目錄執行 `bash` 後直接貼上。 [B 的基礎採證](openshift-evidence.md#1-指定目標並保存日誌與狀態) · [B 的目標交接](openshift-evidence.md#2-取得-audit-與易揮發的容器狀態)
+
+下方指令會核對 Pod UID 是否和 B 相同，並另建 `$EVIDENCE` 保留 checkpoint 紀錄。只有一個容器時會自動選取，多容器時會列出名稱，請選擇本輪要採集的執行中容器。指令失敗會結束這層 Bash，回到原本的 shell。
 
 ```bash
-CTX='已核准的 context'
-API='https://api.example.com:6443'
-NS='本輪測試 namespace'
-POD='本輪目標 Pod'
-```
-
-下方的 `$EVIDENCE` 是本頁另建的目錄，用來保留 checkpoint 採集紀錄。指令失敗會結束這層 Bash，回到原本的 shell。若 Pod 來自 C，容器名稱保留 `app`，其他 Pod 請填要採集的容器名稱。
-
-```bash
-CONTAINER='app'
-
 set -euo pipefail
 umask 077
+: "${TARGET_UID:?請先貼上 B 印出的目標設定}"
 test "$(oc --context="$CTX" whoami --show-server)" = "$API"
 EVIDENCE="$(mktemp -d)"
 printf 'Checkpoint 採集目錄 %s\n' "$EVIDENCE"
-oc --context="$CTX" -n "$NS" get pod "$POD" -o json > "$EVIDENCE/pod-before.json"
+oc --context="$CTX" --server="$API" -n "$NS" get pod "$POD" -o json > "$EVIDENCE/pod-before.json"
 NODE="$(jq -er '.spec.nodeName' "$EVIDENCE/pod-before.json")"
 POD_UID="$(jq -er '.metadata.uid' "$EVIDENCE/pod-before.json")"
+if [[ "$POD_UID" != "$TARGET_UID" ]]; then
+  printf 'Pod UID 已變更，請回 B 重新採證。\n' >&2
+  exit 1
+fi
+{
+  if [[ "$(jq '.spec.containers | length' "$EVIDENCE/pod-before.json")" == 1 ]]; then
+    CONTAINER="$(jq -er '.spec.containers[0].name' "$EVIDENCE/pod-before.json")"
+  else
+    jq -r '.spec.containers[].name' "$EVIDENCE/pod-before.json"
+    IFS= read -r -p '要採集的容器名稱 ' CONTAINER
+  fi
+}
 CONTAINER_ID="$(jq -er --arg name "$CONTAINER" \
-  '.status.containerStatuses[] | select(.name == $name) | .containerID' \
+  '.status.containerStatuses[] | select(.name == $name and .state.running != null) | .containerID' \
   "$EVIDENCE/pod-before.json")"
+printf '已選取容器 %s\n' "$CONTAINER"
 CHECKPOINT_URL="/api/v1/nodes/$NODE/proxy/checkpoint/$NS/$POD/$CONTAINER?timeout=60"
 printf 'api=%s\nnamespace=%s\npod=%s\npod_uid=%s\nnode=%s\ncontainer_id=%s\n' \
   "$API" "$NS" "$POD" "$POD_UID" "$NODE" "$CONTAINER_ID" > "$EVIDENCE/target.txt"
@@ -81,23 +86,27 @@ fi
 
 這份 ClusterRole 將權限限在 `resourceNames` 指定的 node。若只有一個 worker，該 node 上各 namespace 的容器都在這項節點授權的範圍內。實際呼叫時仍須指定本輪 test namespace、Pod 和 container。
 
-先用 `SubjectAccessReview` 查指定代理身分在指定 node 的授權。`oc auth can-i` 預設檢查目前操作者。若管理員提供的代理身分已有這項權限，記錄來源後跳到步驟 3。只有 `allowed: false` 且需要臨時授權時，才繼續建立下方的 Role 和 Binding。
+先用 `SubjectAccessReview` 查指定代理身分在指定 node 的授權。`oc auth can-i` 預設檢查目前操作者。貼上後，依提示輸入平台管理員確認的代理身分及群組。若管理員確認預設值正確，可以按 Enter 帶入。若代理身分已有這項權限，記錄來源後跳到步驟 3。只有 `allowed: false` 且需要臨時授權時，才繼續建立下方的 Role 和 Binding。
 
 ```bash
-SUBJECT_NAME='system:kube-apiserver'  # 由平台管理員確認後才使用
-
 checkpoint_access() {
-  jq -n --arg user "$SUBJECT_NAME" --arg node "$1" \
+  jq -n --arg user "$SUBJECT_NAME" --arg groups "$SUBJECT_GROUPS" --arg node "$1" \
     '{apiVersion:"authorization.k8s.io/v1",kind:"SubjectAccessReview",
-      spec:{user:$user,groups:["system:authenticated"],
+      spec:{user:$user,groups:[$groups | splits("[[:space:]]+") | select(length > 0)],
         resourceAttributes:{verb:"create",resource:"nodes",subresource:"checkpoint",name:$node}}}' |
     oc --context="$CTX" create -f - -o json
 }
-checkpoint_access "$NODE" > "$EVIDENCE/access-before.json"
-jq '.status' "$EVIDENCE/access-before.json"
+{
+  IFS= read -r -p '管理員確認的代理身分 [system:kube-apiserver] ' SUBJECT_NAME
+  SUBJECT_NAME="${SUBJECT_NAME:-system:kube-apiserver}"
+  IFS= read -r -p '管理員確認的群組，空格分隔 [system:authenticated] ' SUBJECT_GROUPS
+  SUBJECT_GROUPS="${SUBJECT_GROUPS:-system:authenticated}"
+  checkpoint_access "$NODE" > "$EVIDENCE/access-before.json"
+  jq '.status' "$EVIDENCE/access-before.json"
+}
 ```
 
-上面的 `groups` 是本次實測在 `SubjectAccessReview` 帶入的群組。請用平台管理員確認的實際群組做查詢。以下使用本輪採集目錄的隨機尾碼，避免和其他演練的 RBAC 資源重名。
+預設值是 PoC 在 `SubjectAccessReview` 帶入的身分和群組。以下使用本輪採集目錄的隨機尾碼，避免和其他演練的 RBAC 資源重名。
 
 ```bash
 jq -e '.status.allowed == false and (.status.evaluationError // "") == ""' \

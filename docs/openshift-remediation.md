@@ -6,28 +6,31 @@
 
 準備與叢集相容的 `oc`、Python 3、jq。帳號需能建立測試 project，在其中建立 Deployment、ConfigMap、ServiceAccount 和 Service，更新 Deployment，查讀 Pod、Events、EndpointSlice，並執行 Pod logs 和 exec。若要自行清理，也需要刪除本次 project 的權限。Worker 必須能拉取 [workload.yaml](../demo/workload.yaml) 固定的公開 UBI Python 映像。新 project 只用於本次演練，Service 沒有公開 Route。 [OpenShift Deployment 文件](https://docs.redhat.com/en/documentation/openshift_container_platform/4.20/html/building_applications/deployments)
 
-```bash
-command -v oc python3 jq
-oc whoami
-oc whoami --show-server
-oc config current-context
-```
-
-把 `POC_API` 改成剛確認的測試叢集 API URL。若比對失敗，先確認目前登入的叢集。之後的 `lab_oc` 固定使用這個操作目標。
+直接貼上整段。指令會從目前的 context 取得 API 和帳號。看到正確的測試叢集後輸入 `yes`，才會建立 project。想切換叢集時，先取消，再用 `oc config use-context` 切換後重貼。
 
 ```bash
 set -euo pipefail
-POC_API='https://api.example.com:6443'
+command -v oc python3 jq >/dev/null
 CONTEXT="$(oc config current-context)"
-test "$(oc --context="$CONTEXT" whoami --show-server)" = "$POC_API"
+POC_API="$(oc --context="$CONTEXT" whoami --show-server)"
 lab_oc() { oc --context="$CONTEXT" --server="$POC_API" "$@"; }
+LAB_USER="$(lab_oc whoami)"
 
 NS="dfir-lab-$(date -u +%Y%m%d%H%M%S)"
-lab_oc new-project "$NS"
-lab_oc -n "$NS" create configmap incident-app-code --from-file=app.py=demo/app.py
-lab_oc -n "$NS" apply -f demo/workload.yaml
-lab_oc -n "$NS" rollout status deployment/incident-app --timeout=180s
-lab_oc -n "$NS" get pods -l app=incident-app
+{
+  printf 'Context %s\nAPI %s\n帳號 %s\n測試 project %s\n' \
+    "$CONTEXT" "$POC_API" "$LAB_USER" "$NS"
+  if IFS= read -r -p '確認在這座測試叢集部署？輸入 yes 繼續 ' answer && [[ "$answer" == yes ]]; then
+    lab_oc new-project "$NS"
+    lab_oc -n "$NS" create configmap incident-app-code --from-file=app.py=demo/app.py
+    lab_oc -n "$NS" apply -f demo/workload.yaml
+    lab_oc -n "$NS" rollout status deployment/incident-app --timeout=180s
+    lab_oc -n "$NS" get pods -l app=incident-app
+  else
+    printf '已取消部署。\n' >&2
+    exit 1
+  fi
+}
 ```
 
 應看到一個 `1/1 Running` Pod。若卡在 `Pending` 或 `ImagePullBackOff`，先查 `lab_oc -n "$NS" get events --sort-by=.lastTimestamp`。確認排程、映像存取及叢集架構後再繼續。若同名 project 已存在，等一秒並重新產生名稱。

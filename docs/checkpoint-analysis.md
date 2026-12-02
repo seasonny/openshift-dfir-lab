@@ -19,35 +19,50 @@ command -v checkpointctl crit-go
 
 ## 核對並分析副本
 
-把前兩個值改成已獲授權的本機檔案和來源 SHA-256。以下使用受管分析機的私人暫存空間。依照保存規範選擇暫存位置，並留存來源 hash、匯出時間與存取紀錄。
+在 Bash 直接貼上下列指令，依提示輸入已獲授權的本機 TAR 路徑和來源方另行提供的 SHA-256。核對成功後才會設定 `$REVIEW`。以下使用受管分析機的私人暫存空間，請留存來源 hash、匯出時間與存取紀錄。
 
 ```bash
-SOURCE='/path/to/checkpoint.tar'
-EXPECTED_SHA256='來源紀錄的 SHA-256'
-umask 077
-REVIEW="$(mktemp -d)"
-cp "$SOURCE" "$REVIEW/checkpoint.tar"
-(
-  cd "$REVIEW" || exit 1
-  if command -v sha256sum >/dev/null; then
-    printf '%s  checkpoint.tar\n' "$EXPECTED_SHA256" | sha256sum -c -
-  else
-    printf '%s  checkpoint.tar\n' "$EXPECTED_SHA256" | shasum -a 256 -c -
-  fi
-)
+verify_checkpoint_copy() {
+  local source expected_sha256 review
+  unset REVIEW
+  IFS= read -er -p 'Checkpoint TAR 路徑 ' source || return 1
+  IFS= read -r -p '來源方提供的 SHA-256 ' expected_sha256 || return 1
+  [[ -f "$source" && "$expected_sha256" =~ ^[[:xdigit:]]{64}$ ]] || {
+    printf '請確認 TAR 路徑和 64 位 SHA-256。\n' >&2; return 1;
+  }
+  umask 077
+  review="$(mktemp -d)" || return 1
+  cp "$source" "$review/checkpoint.tar" || return 1
+  (
+    cd "$review" || exit 1
+    if command -v sha256sum >/dev/null; then
+      printf '%s  checkpoint.tar\n' "$expected_sha256" | sha256sum -c -
+    else
+      printf '%s  checkpoint.tar\n' "$expected_sha256" | shasum -a 256 -c -
+    fi
+  ) || return 1
+  REVIEW="$review"
+  printf '已核對的分析副本 %s\n' "$REVIEW"
+}
+verify_checkpoint_copy
 ```
 
 checksum 顯示 `OK` 後，才解析副本。使用相符版本的工具處理可信來源封存。
 
 ```bash
-checkpointctl show "$REVIEW/checkpoint.tar"
-checkpointctl inspect "$REVIEW/checkpoint.tar" --ps-tree --files --sockets
+if [[ -n "${REVIEW:-}" ]]; then
+  checkpointctl show "$REVIEW/checkpoint.tar" &&
+    checkpointctl inspect "$REVIEW/checkpoint.tar" --ps-tree --files --sockets
+fi
 ```
 
-辨識封存的容器名稱與識別欄位，與採集當下保存的 Pod UID、container ID 比對。用程序樹、FD 表與 socket 識別碼確認監聽歸屬。若你另有以核准流程取出的 `pstree.img`，可以用 Go CRIT 讀取其中的 PID、PPID 與 threads：
+辨識封存的容器名稱與識別欄位，與採集當下保存的 Pod UID、container ID 比對。用程序樹、FD 表與 socket 識別碼確認監聽歸屬。若要讀標準 CRIU 封存中的 PID、PPID 與 threads，可以從剛核對的副本取出程序樹，再用 Go CRIT 解碼。
 
 ```bash
-crit-go decode -i /path/to/pstree.img
+if [[ -n "${REVIEW:-}" ]]; then
+  tar -xOf "$REVIEW/checkpoint.tar" checkpoint/pstree.img > "$REVIEW/pstree.img" &&
+    crit-go decode -i "$REVIEW/pstree.img"
+fi
 ```
 
 若 `--ps-tree-cmd` 回報 `not page-aligned`，先改用上面的基本旗標。來源的頁面大小可由 CRIU `mm-<PID>.img` 解碼後的 auxv `AT_PAGESZ`（type 6）核對。另留意架構、CRIU 格式、pages 壓縮以及增量 checkpoint 的父層。證據不足時把該欄位標成未驗證。這個流程以靜態解析為主。
@@ -70,8 +85,12 @@ crit-go decode -i /path/to/pstree.img
 
 ```bash
 export PATH="$PWD/.tools/bin:$PATH"
-python3 demo/build-public-checkpoint.py
-(cd sample/poc && shasum -a 256 -c SHA256SUMS)
+python3 demo/build-public-checkpoint.py && (
+  cd sample/poc || exit 1
+  if command -v sha256sum >/dev/null; then
+    sha256sum -c SHA256SUMS
+  else
+    shasum -a 256 -c SHA256SUMS
+  fi
+)
 ```
-
-Linux 只裝了 GNU coreutils 時，最後一行可替換成 `(cd sample/poc && sha256sum -c SHA256SUMS)`。

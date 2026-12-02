@@ -4,57 +4,89 @@
 
 手邊只有公開樣本時，可先用 A 練習辨識證據，再用核對表走讀以下流程。 [A. 離線分析](../README.md#a-離線分析) · [即時取證核對表](review-checklist.md)
 
-如果叢集剛建好、還沒有可採證的 Pod，可先做 C 的步驟 1 和 2。用 C 的 `CONTEXT`、`NS` 和 `OLD_POD` 填入下面的 `CTX`、`NS` 和 `POD`。做完基礎採證或 checkpoint 後，再回 C 的步驟 3 演練修正。 [建立測試工作負載](openshift-remediation.md#1-確認叢集與部署)
+如果叢集剛建好、還沒有可採證的 Pod，可先做 C 的步驟 1 和 2，再貼上 C 印出的目標設定。做完基礎採證或 checkpoint 後，再回 C 的步驟 3 演練修正。 [建立測試工作負載](openshift-remediation.md#1-確認叢集與部署)
 
 ## 1. 指定目標並保存日誌與狀態
 
-需要 `oc` 及該 namespace 的讀取權限。開一個新終端執行 `bash`。若從 C 接過來，貼上 C 印出的三行。若使用自有測試 Pod，改好下列三個值再貼上。
+需要 `oc`、`jq` 及目標 namespace 的讀取權限。開一個新終端執行 `bash`。若從 C 接過來，先貼上 C 印出的三行。接著貼上整段指令。獨立執行 B 時，會使用目前的 context，並帶入目前的 namespace 作為預設。只有一個 Pod 時會先帶入該 Pod，有多個時會列出名稱供選擇。確認顯示的 API、帳號和 Pod 都正確，再輸入 `yes`。
 
 ```bash
-CTX='你的測試叢集 context'
-NS='你的測試 namespace'
-POD='要保存的 Pod 名稱'
-```
+select_evidence_target() {
+  local context namespace pod api user default_namespace pods pod_info uid answer
+  unset TARGET_UID
+  command -v oc jq >/dev/null || return 1
+  context="${CTX:-$(oc config current-context)}"
+  [[ -n "$context" ]] || return 1
+  api="$(oc --context="$context" whoami --show-server)" || return 1
+  user="$(oc --context="$context" --server="$api" whoami)" || return 1
+  printf 'Context %s\nAPI %s\n帳號 %s\n' "$context" "$api" "$user"
 
-以實際輸出核對 API、帳號及 Pod，再繼續採集。
-
-```bash
-oc --context="$CTX" whoami
-oc --context="$CTX" whoami --show-server
-oc --context="$CTX" -n "$NS" get pod "$POD" -o wide
+  namespace="${NS:-}"
+  pod="${POD:-}"
+  if [[ -z "$namespace" ]]; then
+    default_namespace="$(oc --context="$context" config view --minify -o jsonpath='{.contexts[0].context.namespace}')" || return 1
+    default_namespace="${default_namespace:-default}"
+    IFS= read -r -p "採證 namespace [$default_namespace] " namespace || return 1
+    namespace="${namespace:-$default_namespace}"
+  fi
+  if [[ -z "$pod" ]]; then
+    pods="$(oc --context="$context" --server="$api" -n "$namespace" get pods -o json)" || return 1
+    case "$(jq -r '.items | length' <<< "$pods")" in
+      0) printf '此 namespace 沒有 Pod。可先做 C 的步驟 1 和 2。\n' >&2; return 1 ;;
+      1) pod="$(jq -er '.items[0].metadata.name' <<< "$pods")" || return 1 ;;
+      *) jq -r '.items[] | .metadata.name' <<< "$pods"
+         IFS= read -r -p '請輸入要採證的 Pod 名稱 ' pod || return 1 ;;
+    esac
+  fi
+  [[ -n "$pod" ]] || return 1
+  pod_info="$(oc --context="$context" --server="$api" -n "$namespace" get pod -o json -- "$pod")" || return 1
+  uid="$(jq -er '.metadata.uid' <<< "$pod_info")" || return 1
+  jq -r '[.metadata.namespace, .metadata.name, .metadata.uid, (.spec.nodeName // "未排程")] | @tsv' <<< "$pod_info"
+  IFS= read -r -p '確認是本輪測試 Pod，開始採證？輸入 yes 繼續 ' answer || return 1
+  [[ "$answer" == yes ]] || { printf '已取消選擇。\n' >&2; return 1; }
+  CTX="$context" API="$api" NS="$namespace" POD="$pod" TARGET_UID="$uid"
+}
+select_evidence_target
 ```
 
 確認目標正確後再貼上。日誌收集涵蓋各容器。若沒有上一次容器執行紀錄，`application-previous.log.stderr` 會保留診斷訊息。
 
 ```bash
-umask 077
-EVIDENCE="$(mktemp -d)"
-mkdir "$EVIDENCE/captured"
-CAPTURE="$EVIDENCE/captured"
-printf '證據目錄 %s\n' "$CAPTURE"
-cluster() { oc --context="$CTX" "$@"; }
-workload() { cluster -n "$NS" "$@"; }
+collect_evidence() {
+  [[ -n "${TARGET_UID:-}" ]] || { printf '請先確認採證目標。\n' >&2; return 1; }
+  umask 077
+  EVIDENCE="$(mktemp -d)" || return 1
+  mkdir "$EVIDENCE/captured" || return 1
+  CAPTURE="$EVIDENCE/captured"
+  printf '證據目錄 %s\n' "$CAPTURE"
+  cluster() { oc --context="$CTX" --server="$API" "$@"; }
+  workload() { cluster -n "$NS" "$@"; }
 
-{
-  date -u '+UTC %Y-%m-%dT%H:%M:%SZ'
-  cluster whoami
-  cluster whoami --show-server
-  printf 'context=%s\nnamespace=%s\npod=%s\n' "$CTX" "$NS" "$POD"
-} > "$CAPTURE/collection.txt"
+  {
+    date -u '+UTC %Y-%m-%dT%H:%M:%SZ'
+    cluster whoami
+    cluster whoami --show-server
+    printf 'context=%s\nnamespace=%s\npod=%s\n' "$CTX" "$NS" "$POD"
+  } > "$CAPTURE/collection.txt"
 
-capture() {
-  local name="$1"
-  shift
-  if "$@" > "$CAPTURE/$name" 2> "$CAPTURE/$name.stderr"; then
-    printf 'OK %s\n' "$name"
-  else
-    printf '請檢查 %s.stderr\n' "$name" >&2
-  fi
+  capture() {
+    local name="$1"
+    shift
+    if "$@" > "$CAPTURE/$name" 2> "$CAPTURE/$name.stderr"; then
+      printf 'OK %s\n' "$name"
+    else
+      printf '請檢查 %s.stderr\n' "$name" >&2
+    fi
+  }
+  capture pod-before.json workload get pod "$POD" -o json
+  jq -e --arg uid "$TARGET_UID" '.metadata.uid == $uid' "$CAPTURE/pod-before.json" >/dev/null || {
+    printf '無法核對 Pod UID，請重新選擇目標。\n' >&2; return 1;
+  }
+  capture application.log workload logs "$POD" --all-containers --prefix --timestamps
+  capture application-previous.log workload logs "$POD" --all-containers --prefix --timestamps --previous
+  capture events.json workload get events -o json
 }
-capture pod-before.json workload get pod "$POD" -o json
-capture application.log workload logs "$POD" --all-containers --prefix --timestamps
-capture application-previous.log workload logs "$POD" --all-containers --prefix --timestamps --previous
-capture events.json workload get events -o json
+collect_evidence
 ```
 
 在 `pod-before.json` 找 `metadata.uid`、`spec.nodeName`、各容器的 `containerID`／`imageID` 和狀態。用 Pod UID 對照 Events 的 involved object，避免把同名的另一個 Pod 算進來。這些讀取是分次完成的。若中途發生替換，保留各次輸出與錯誤，記下擷取範圍。
@@ -72,18 +104,21 @@ Audit policy 決定 API server 記錄哪些請求、保存到什麼層級。若�
 
 請把獲准保留的 audit 與採集紀錄放進前一步的 `$CAPTURE`。若取得 checkpoint，下方的收件區塊會在複製前核對來源 SHA-256，複製後再比對兩份檔案。
 
-還需要從叢集建立並匯出 checkpoint 時，保留本終端並記下 `$CAPTURE` 的實際路徑。執行下方 `printf`，把印出的四行設定貼到執行 B-進階的 Bash 終端。拿到本機 TAR 與來源 SHA-256 後，回到這裡收件，再進行步驟 3。 [B-進階. 從叢集匯出容器 checkpoint](openshift-checkpoint-collection.md)
+還需要從叢集建立並匯出 checkpoint 時，保留本終端並記下 `$CAPTURE` 的實際路徑。執行下方指令，把印出的設定貼到 B-進階的 Bash 終端。拿到本機 TAR 與來源 SHA-256 後，回到這裡收件，再進行步驟 3。 [B-進階. 從叢集匯出容器 checkpoint](openshift-checkpoint-collection.md)
 
 ```bash
-API="$(cluster whoami --show-server)"
-printf 'CTX=%q\nAPI=%q\nNS=%q\nPOD=%q\n' "$CTX" "$API" "$NS" "$POD"
+if jq -e --arg uid "$TARGET_UID" '.metadata.uid == $uid' "$CAPTURE/pod-before.json" >/dev/null; then
+  printf 'CTX=%q\nAPI=%q\nNS=%q\nPOD=%q\nTARGET_UID=%q\n' "$CTX" "$API" "$NS" "$POD" "$TARGET_UID"
+fi
 ```
 
-從 B-進階回來時，貼上匯出步驟印出的 `CHECKPOINT` 與 `SOURCE_SHA256` 兩行，再執行下方核對區塊。若 checkpoint 由管理員另行交付，先將下列兩個值換成實際資料。沒有 checkpoint 時直接跳到步驟 3。
+從 B-進階回來時，貼上匯出步驟印出的 `CHECKPOINT` 與 `SOURCE_SHA256` 兩行，跳過輸入提示，直接執行核對區塊。若 checkpoint 由管理員另行交付，貼上下列指令，依提示輸入 TAR 路徑和另行交付的 SHA-256。沒有 checkpoint 時直接跳到步驟 3。
 
 ```bash
-CHECKPOINT='/path/to/approved/checkpoint.tar'
-SOURCE_SHA256='管理員記錄的來源 SHA-256'
+{
+  IFS= read -er -p 'Checkpoint TAR 路徑 ' CHECKPOINT &&
+  IFS= read -r -p '管理員提供的來源 SHA-256 ' SOURCE_SHA256
+}
 ```
 
 ```bash
