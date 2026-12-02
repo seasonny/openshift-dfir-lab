@@ -8,6 +8,10 @@
 
 這個流程的核心是透過 Kubernetes API 建立 checkpoint，不是先登入 worker 再在節點上執行 checkpoint 指令：
 
+![Checkpoint API 資料流](assets/checkpoint-api-flow.png)
+
+這張圖把 API server、Node proxy、kubelet、CRI-O／CRIU、worker 上的 TAR 和本機分析副本串在一起。可開啟[互動版流程圖](assets/checkpoint-api-flow.html)放大查看。圖中的 OCP 版本是原 PoC 的 4.20.46，請求鏈和本頁實測的 4.20.48 相同，實際授權和 timeout 仍以本輪輸出為準。
+
 1. `oc create --raw` 把請求送到 API server 的 Node proxy，URL 指向目標 worker、namespace、Pod 和容器。
 2. API server 先檢查操作者是否能使用 Node proxy，然後把請求轉送給該 worker 的 kubelet。
 3. kubelet 再檢查被代理的身分是否有 `create nodes/checkpoint`，並要求 CRI-O／CRIU 在 worker 上建立 TAR。
