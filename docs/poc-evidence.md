@@ -51,7 +51,7 @@ jq '{checkpointed, pod_uid, container_id, namespace_pid, sockets, marker_hash_ma
   sample/poc/checkpoint-summary.json
 ```
 
-在 [公開摘要](../sample/poc/checkpoint-summary.json) 找 `marker_hash_matches: true`。這是原 PoC 自製腳本 `correlate-offline.py` 當時產生的結果。腳本離線搜尋原始 checkpoint 保存的記憶體頁，對候選 marker 計算 SHA-256，與 `incident.json` 的值比對。命中後，腳本用 CRIU 的頁面對應資料，將命中的檔案偏移換算成容器內 PID 1 的虛擬位址，再找出該位址所在的記憶體區段。
+在 [公開摘要](../sample/poc/checkpoint-summary.json) 找 `marker_hash_matches: true`。這個欄位是原 PoC 當時在私有分析環境執行 `correlate-offline.py` 後留下的結果。這支歷史腳本沒有放進公開 Lab，公開 Lab 也不會自動產生它。當時它會搜尋原始 checkpoint 保存的記憶體頁，對候選 marker 計算 SHA-256，與 `incident.json` 的值比對，再用 CRIU 的頁面對應資料把檔案偏移換算成容器內 PID 1 的虛擬位址。
 
 想用當時的數值重算命中位址，可接著看 [原 PoC 的位址換算實例](checkpoint-analysis.md#原-poc-實例從記憶體-marker-對回-pid-1-的虛擬位址)。
 

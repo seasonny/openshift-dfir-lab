@@ -69,7 +69,7 @@ fi
 
 ## 原 PoC 實例：從記憶體 marker 對回 PID 1 的虛擬位址
 
-原 PoC 的測試 app 收到 `POST /incident` 後，產生隨機 marker 並寫入自身程序的記憶體，將 marker 的 SHA-256 記入應用日誌與事件回應。採證後，`correlate-offline.py` 在原始 checkpoint 的分析副本上離線搜尋當時保存的位元組。
+原 PoC 的測試 app 收到 `POST /incident` 後，產生隨機 marker 並寫入自身程序的記憶體，將 marker 的 SHA-256 記入應用日誌與事件回應。採證後，原 PoC 在私有分析環境使用 `correlate-offline.py`，在原始 checkpoint 的分析副本上離線搜尋當時保存的位元組。這支歷史腳本沒有放進公開 Lab，下面保留它當時產生的數值和換算過程，供讀者理解結果。公開的 `sample/poc/checkpoint.tar` 無法重新執行這段搜尋。
 
 1. **找到候選 marker 並核對 SHA-256**。腳本由 `pagemap-1.img` 的 `pages_id: 1` 找到 `pages-1.img`，搜尋符合 `DFIR_MEMORY_` 後接 48 個小寫十六進位字元的位元組。這次命中從檔案偏移 `0x32d0f0`（3,330,288 bytes）開始。對這段 marker 算出的 SHA-256 是 `c6083ada36c8ddfd99d6ec3a263b89fcfdfea523335cc19baa8d3a5de13e0f3c`，與 [應用事件紀錄 `incident.json`](../sample/poc/incident.json) 一致。這個 SHA-256 對應的是 marker 本身，封存檔的完整性由前面的 TAR 校驗確認。
 2. **找出偏移所在的頁面區段**。`mm-1.img` 的 `AT_PAGESZ` 顯示來源每頁為 4,096 bytes。依 `pagemap-1.img` 的順序累加，命中區段之前有 811 頁，因此該區段在 `pages-1.img` 從 `811 × 4096 = 0x32b000` 開始。這筆映射有 3 頁，對應的虛擬起點是 `0x7fcfa4ad4000`。檔案偏移 `0x32d0f0` 落在這 3 頁內，距區段開頭 `0x20f0` bytes。

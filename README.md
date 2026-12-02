@@ -81,7 +81,7 @@ API audit 記的是誰向叢集 API 做了什麼。Kubernetes Events 記的是�
 原 PoC 的測試 app 收到 `POST /incident` 後，自己產生一段隨機 marker，寫入自身程序的記憶體，並把 marker 的 SHA-256 記進應用日誌與事件回應。公開 Lab 可以查看這兩項證據：
 
 - **核對 marker 的 SHA-256**。在 [應用日誌 `application.jsonl`](sample/poc/application.jsonl) 找 `synthetic_incident`，把該筆的 `marker_sha256` 與 [應用事件 `incident.json`](sample/poc/incident.json) 的同名欄位比對。
-- **查看原 PoC 的記憶體命中結果**。在 [公開摘要 `checkpoint-summary.json`](sample/poc/checkpoint-summary.json) 找 `marker_hash_matches: true`。這是原 PoC 自製分析腳本 `correlate-offline.py` 的結果。腳本在原始 checkpoint 的記憶體頁中找到 marker，並確認其 SHA-256 與應用事件紀錄一致。可用當時的數字重算 PID 1 的虛擬位址。 [原 PoC 位址換算實例](docs/checkpoint-analysis.md#原-poc-實例從記憶體-marker-對回-pid-1-的虛擬位址)
+- **查看原 PoC 的記憶體命中結果**。在 [公開摘要 `checkpoint-summary.json`](sample/poc/checkpoint-summary.json) 找 `marker_hash_matches: true`。這個欄位是原 PoC 當時在私有分析環境執行 `correlate-offline.py` 後留下的摘要結果。這支歷史腳本沒有放進公開 Lab，也不會由目前的安裝或分析指令自動產生。公開 Lab 提供的是結果和下方的位址換算實例，讓你知道當時如何從原始 checkpoint 找到 marker。 [原 PoC 位址換算實例](docs/checkpoint-analysis.md#原-poc-實例從記憶體-marker-對回-pid-1-的-虛擬位址)
 
 [checkpoint.tar](sample/poc/checkpoint.tar) 是依原 PoC 觀察重建的**合成教學封存**。它保留可由 `checkpointctl` 解析的 CRIU 程序、FD、socket 與合成 metadata。原始容器記憶體、可寫層、環境變數與叢集設定留在公開套件之外，因此這份 TAR 無法用來重做原 PoC 的記憶體搜尋或還原容器。 [封存來源與重建方式](docs/checkpoint-analysis.md#公開封存的來源與重建)
 
