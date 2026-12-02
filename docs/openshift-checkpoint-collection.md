@@ -4,6 +4,18 @@
 
 這不是一般 namespace 使用者可以自行完成的操作。建立 `ClusterRole`、呼叫 Node proxy 和使用 `oc debug` 都需要平台管理員依組織流程核准。Checkpoint 可能包含程序記憶體、憑證和可寫層，請先確認保存範圍與存取控制。[Kubelet Checkpoint API](https://kubernetes.io/docs/reference/node/kubelet-checkpoint-api/)
 
+## 先看懂請求鏈
+
+這個流程的核心是透過 Kubernetes API 建立 checkpoint，不是先登入 worker 再在節點上執行 checkpoint 指令：
+
+1. `oc create --raw` 把請求送到 API server 的 Node proxy，URL 指向目標 worker、namespace、Pod 和容器。
+2. API server 先檢查操作者是否能使用 Node proxy，然後把請求轉送給該 worker 的 kubelet。
+3. kubelet 再檢查被代理的身分是否有 `create nodes/checkpoint`，並要求 CRI-O／CRIU 在 worker 上建立 TAR。
+4. `oc debug node/...` 只在建立成功後讀取 worker 上的 TAR、計算來源 hash 和複製檔案。它用於匯出與驗證，不是建立 checkpoint 的 API。
+5. `checkpointctl` 在本機讀取複製出的 TAR，核對 Pod UID、container ID、程序、FD 和 socket。
+
+因此會有兩層 RBAC。執行 `oc` 的帳號需要 API server 的 Node proxy 權限，API server 轉送的代理身分還需要指定 worker 的 `nodes/checkpoint` 權限。若第二層原本已獲授權，可以跳過臨時 `ClusterRole`，仍要保留授權查詢和操作紀錄。下面的長腳本把目標固定、UID 核對、兩層授權、API timeout、來源與副本 hash、撤權和交接紀錄放在一起，避免把另一個同名 Pod 或未核對的 TAR 帶進案件。
+
 ## 先確認範圍和權限
 
 - 使用測試叢集、測試 namespace 和指定的單一工作負載節點。只有一個 worker 也能採 checkpoint。外部控制平面的 API audit 要另外從管理端取得。 [B 的 audit 採集](openshift-evidence.md#2-取得-audit-與易揮發的容器狀態)
