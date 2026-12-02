@@ -30,20 +30,41 @@ jq -r 'select(.auditID == "poc-audit-017") | [.stage, .stageTimestamp] | @tsv' \
 
 應得到 51 行（標題加 50 筆請求）。[Audit JSONL](../sample/poc/audit-pods.jsonl) 共有 57 筆 stage 記錄。同一個 `poc-audit-017` 有 `ResponseStarted` 和 `ResponseComplete`，表格依 audit ID 只計一次。注意舊 Pod 約在 `09:05:12Z` 有兩個不同 audit ID，verb 分別是 `get` 和 `create`。兩筆 `101` 都只告訴你 API 的串流切換狀態，還要對照應用事件才能描述影響。表格時間使用請求收到的時間，JSONL 另保有各 stage 的時間。把 `poc-audit-017` 的兩個 stage 與應用事件並排看，應用事件發生在 `ResponseStarted` 與 `ResponseComplete` 之間。判讀這類串流操作時，要先確認每個時間欄位代表哪個階段。
 
-## 2. 對照應用日誌、事件與 Pod
+## 2. 自己比對應用日誌與事件的 marker SHA-256
+
+原 PoC 的測試 app 收到 `POST /incident` 後，自己產生隨機 marker 並寫入程序記憶體。App 把 marker 的 SHA-256 記進 [應用日誌](../sample/poc/application.jsonl) 的 `synthetic_incident`，同時在事件回應中傳回同一個值，由採集腳本存成 [應用事件紀錄](../sample/poc/incident.json)。
 
 ```bash
 jq -c 'select(.event == "synthetic_incident" or .path == "/incident")' sample/poc/application.jsonl
 jq -s -e '.[0].marker_sha256 as $recorded |
+          ($recorded | type == "string") and
           any(.[1:][]; .event == "synthetic_incident" and .marker_sha256 == $recorded)' \
   sample/poc/incident.json sample/poc/application.jsonl
+```
 
+第二條指令應回傳 `true`，表示你親自確認了兩份公開紀錄中的 `marker_sha256` 相同。這一步比對的是已記錄的 SHA-256 值。
+
+## 3. 查看原 PoC 的記憶體命中結果
+
+```bash
+jq '{checkpointed, pod_uid, container_id, namespace_pid, sockets, marker_hash_matches}' \
+  sample/poc/checkpoint-summary.json
+```
+
+在 [公開摘要](../sample/poc/checkpoint-summary.json) 找 `marker_hash_matches: true`。這是原 PoC 自製腳本 `correlate-offline.py` 當時產生的結果。腳本離線搜尋原始 checkpoint 保存的記憶體頁，對候選 marker 計算 SHA-256，與 `incident.json` 的值比對。命中後，腳本用 CRIU 的頁面對應資料，將命中的檔案偏移換算成容器內 PID 1 的虛擬位址，再找出該位址所在的記憶體區段。
+
+想用當時的數值重算命中位址，可接著看 [原 PoC 的位址換算實例](checkpoint-analysis.md#原-poc-實例從記憶體-marker-對回-pid-1-的虛擬位址)。
+
+上面的 `jq` 指令只讀出已保存的判定。公開教學 TAR 未包含原始記憶體頁。若要在另一個案例練習這類離線記憶體鑑識，請使用[自己的核准封存](checkpoint-analysis.md)。
+
+## 4. 對照 Kubernetes Events 與 Pod 狀態
+
+```bash
 jq -r '.items[] | [(.eventTime // .firstTimestamp), .involvedObject.kind,
         .involvedObject.name, (.involvedObject.uid // ""), .reason] | @tsv' sample/poc/events.json
 jq -r '[.metadata.name, .metadata.uid, .status.containerStatuses[0].containerID] | @tsv' \
   sample/poc/pod-before.json sample/poc/pod-after.json
 
-jq '{checkpointed, pod_uid, container_id, namespace_pid, sockets, marker_hash_matches}' sample/poc/checkpoint-summary.json
 jq '[.status.conditions[] | select(.type == "Ready")]' sample/poc/pod-after.json
 jq '{time, hostname, marker_sha256, artifact_exists}' sample/poc/replacement-status.json
 ```
@@ -51,8 +72,8 @@ jq '{time, hostname, marker_sha256, artifact_exists}' sample/poc/replacement-sta
 | 觀察 | 到哪個檔案驗證 |
 |---|---|
 | 舊 Pod 已完成排程及啟動 | [Events](../sample/poc/events.json) 的 `Scheduled`、`Started`，以 involved object UID 對照 [舊 Pod](../sample/poc/pod-before.json)。這份 Events 在替換前擷取，驗收新 Pod 時看替換後的資料。 |
-| 約 `09:05:12Z` 應用記錄合成事件 | [應用日誌](../sample/poc/application.jsonl) 的 `synthetic_incident` 和 `POST /incident`。前者的 marker hash 與 [事件紀錄](../sample/poc/incident.json) 一致。 |
-| 約 `09:05:17Z` 擷取到舊 Pod 的程序狀態 | [Checkpoint 摘要](../sample/poc/checkpoint-summary.json) 取自當時的解析結果。用這份摘要和你剛跑出的 `inspect.txt` 核對程序與 socket。Pod UID 與 container ID 都與舊 Pod 相符，PID 1 的 FD 3 是 TCP 8080 監聽，且有 marker 相符的紀錄。可用這份摘要核對觀察，若要重做原始記憶體解析，請使用[自己的核准封存](checkpoint-analysis.md)。 |
+| 約 `09:05:12Z` 應用記錄合成事件 | 用步驟 2 比對 [應用日誌](../sample/poc/application.jsonl) 和 [應用事件紀錄](../sample/poc/incident.json) 的 `marker_sha256`。 |
+| 約 `09:05:17Z` 擷取到舊 Pod 的程序狀態 | 用 [Checkpoint 摘要](../sample/poc/checkpoint-summary.json) 和你在 A 跑出的 `inspect.txt` 核對身分、程序與 socket。Pod UID 和 container ID 與舊 Pod 相符，PID 1 的 FD 3 是 TCP 8080 監聽。原 PoC 的記憶體命中結果見步驟 3。 |
 | 約 `09:05:26Z` 收到操作者對舊 Pod 的刪除請求，替換後應用狀態已清除 | 對照 audit 的 `delete`、[新 Pod](../sample/poc/pod-after.json) 的 UID 和 `Ready=True`，以及 [替換結果](../sample/poc/replacement-status.json) 的 `marker_sha256: null` 和 `artifact_exists: false`。 |
 
 作為驗收，試著說明 `09:05:57Z` 的第二筆 delete 指向哪個 Pod，以及為什麼要看 Pod 名稱、操作者與新 UID，才能把它放進正確的時間線。

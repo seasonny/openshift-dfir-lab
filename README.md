@@ -1,12 +1,37 @@
 # OpenShift DFIR Lab
 
-已經封存一個容器，接下來要怎麼看？這個 Lab 從核對 TAR、建立分析副本開始。你會用 `checkpointctl` 找到舊 Pod 的程序與監聽 socket，再拿 API audit、應用日誌、Kubernetes Events 和新舊 Pod 狀態重建時間線。
+第一次做 OpenShift 容器鑑識，可以從 A 的公開樣本開始。Checkpoint 是 runtime 在某一時點保存的容器狀態。這個 Lab 用教學 TAR 練習核對檔案、建立分析副本，再用 `checkpointctl` 查看舊 Pod 的程序與監聽 socket，並和其他證據一起重建時間線。
 
 | 路徑 | 需要什麼 |
 |---|---|
-| [A 離線分析](#a-離線分析) | 下載這個 repo。第一次安裝分析工具需要網路，安裝後可離線完成。 |
-| [B OCP 證據保全](docs/openshift-evidence.md) | 自己獲准操作的 OpenShift Container Platform 測試叢集。練習保存易揮發資料並建立封存。 |
-| [C OCP 修正與驗收](docs/openshift-remediation.md) | 自己的測試叢集。練習先保全舊 Pod，再修正 Deployment 並驗收新 Pod。 |
+| [A. 離線分析](#a-離線分析) | 使用 repo 內的公開樣本，無需叢集或 kubeconfig。第一次安裝分析工具需要網路。 |
+| [B. OCP 案件採證與封存](docs/openshift-evidence.md) | 在獲准操作的 OCP 測試叢集保存 Pod 狀態、容器日誌和 Events，按需納入 audit 和已取得的 checkpoint，最後建立案件封存並核對 SHA-256。 |
+| [B-進階. 從叢集匯出容器 checkpoint](docs/openshift-checkpoint-collection.md) | 需要從叢集保存容器當下的程序、開啟的檔案或 socket 時，才在 B 的基礎採證後接著做。由平台管理員核准臨時權限，建立、匯出並驗證 checkpoint，再納入 B 的案件封存。 |
+| [C. OCP 修正與驗收](docs/openshift-remediation.md) | 獨立的叢集演練。建立測試 app、保存舊 Pod 狀態、修正 Deployment 並驗收新 Pod。 |
+| [即時取證核對表](docs/review-checklist.md) | 對照 B 與 B-進階的操作文件做桌面演練，有叢集後再逐項實測。 |
+| [第一輪採證與交接清單](docs/first-response-checklist.md) | 用公開樣本練習整理觀察、證據缺口和交接摘要，也可用於正式事件。 |
+
+手邊沒有分析工具時，可先做[純時間線合成練習](#選做純時間線合成練習)。已有自己的 checkpoint TAR 時，可在本機走[自備封存分析](docs/checkpoint-analysis.md)。完整公開文件索引見 [docs/README.md](docs/README.md)。
+
+## Repo 結構
+
+| 目錄 | 用途 |
+|---|---|
+| `demo/` | 離線分析與時間線腳本，以及 C 演練用的測試 app 和部署檔。 |
+| `docs/` | 使用說明、權限/RBAC 注意事項、證據保全清單、流程圖與附件索引。 |
+| `sample/` | 公開、去識別化的離線 Input；不是使用者自己 cluster 的採集結果。詳細用途見 [`docs/sample-evidence.md`](docs/sample-evidence.md)。 |
+| `.tools/` | 執行時由安裝腳本建立的本機工具目錄。 |
+
+做離線 Lab 時，從 `sample/poc/` 與 `demo/run-lab.sh` 開始。對自己的叢集採證時，先做 [B. OCP 案件採證與封存](docs/openshift-evidence.md)。需要從叢集匯出容器 checkpoint 時，在完成 B 的基礎採證後、建立案件封存前，接著做 [B-進階. 從叢集匯出容器 checkpoint](docs/openshift-checkpoint-collection.md)。
+
+若測試叢集還沒有可採證的 Pod，從 C 的步驟 1 和 2 建立測試 app。保留 C 的終端，用另一個 Bash 終端做 B，再回 C 的步驟 3 驗證新 Pod。只要練習修正，也可直接做完 C。 [C 的測試工作負載](docs/openshift-remediation.md#1-確認叢集與部署)
+
+## 流程圖
+
+- [Checkpoint API 資料流（可互動 HTML）](docs/assets/checkpoint-api-flow.html)
+- [Checkpoint API 資料流（PNG）](docs/assets/checkpoint-api-flow.png)
+
+這張圖以原 PoC 的 4.20.46 為例，說明 API server、kubelet、CRI-O、checkpoint TAR 與分析副本之間的資料流。4.20.48 實測的授權快取與 timeout 注意事項見 B-進階。 [Checkpoint API 與撤權驗證](docs/openshift-checkpoint-collection.md#3-呼叫-raw-checkpoint-api)
 
 ## A 離線分析
 
@@ -20,7 +45,7 @@
 bash demo/install-checkpointctl.sh && bash demo/run-lab.sh
 ```
 
-第一段把固定版本的 `checkpointctl` 安裝到 repo 的 `.tools/bin/`。第二段核對九份檔案的 SHA-256，複製 TAR，再使用 `checkpointctl` 讀取副本。最後產出兩份 TSV，核對八筆觀察與 [預期時間線](docs/expected-poc-timeline.tsv)。畫面會顯示暫存輸出目錄及「離線 Lab 通過」。工具已安裝時，重跑 `bash demo/run-lab.sh` 即可。
+第一段把 `checkpointctl` v1.7.0 安裝到 repo 的 `.tools/bin/`。第二段核對九份檔案的 SHA-256，複製 TAR，再使用 `checkpointctl` 讀取副本。最後產出兩份 TSV，核對八筆觀察與 [預期時間線](docs/expected-poc-timeline.tsv)。畫面會顯示暫存輸出目錄及「離線 Lab 通過」。記下該目錄，裡面有後續步驟會用到的 `inspect.txt` 和 `inspect.json`。已安裝相同版本且可從 PATH 執行時，可直接跑 `bash demo/run-lab.sh`。
 
 ### 2. 看懂 checkpointctl 指令
 
@@ -36,10 +61,12 @@ checkpointctl inspect --ps-tree --files --sockets --metadata "$REVIEW/checkpoint
 
 - `show` 快速辨識容器、runtime 和封存大小。完整的 container ID 請看 `inspect`。
 - `--ps-tree` 顯示程序。找容器內的 PID 1 `python3`。
-- `--files --sockets` 顯示 FD 和 socket。找 FD 3 `INETSK.33` 與 `TCP (LISTEN) 0.0.0.0:8080`。這描述擷取時的監聽狀態。若要判斷歷史連線或外部可達性，還需要流量記錄或探測。
+- `--files --sockets` 顯示檔案描述符（FD）和 socket。FD 是程序用來操作已開啟檔案或 socket 的編號。找 FD 3 `INETSK.33` 與 `TCP (LISTEN) 0.0.0.0:8080`。這描述擷取時的監聽狀態。若要判斷歷史連線或外部可達性，還需要流量記錄或探測。
 - `--metadata` 顯示 namespace、Pod 名稱、Pod UID。自動流程另外輸出 `inspect.json`，供腳本核對這些欄位。
 
 ### 3. 跨來源驗證
+
+API audit 記的是誰向叢集 API 做了什麼。Kubernetes Events 記的是排程、啟動等物件狀態變化。應用日誌則記錄測試 app 自己做過的操作。
 
 | 找什麼 | 怎麼交叉比對 |
 |---|---|
@@ -51,9 +78,16 @@ checkpointctl inspect --ps-tree --files --sockets --metadata "$REVIEW/checkpoint
 
 ### 封存與附件從哪來
 
-[checkpoint.tar](sample/poc/checkpoint.tar) 是依原 PoC 觀察重建的**合成教學封存**。它含可由 `checkpointctl` 解析的 CRIU 程序、FD、socket 與合成 metadata，適合靜態分析練習。原始容器記憶體、可寫層、環境變數與叢集設定留在公開套件之外。應用 marker 的 hash 從日誌與事件紀錄核對，原 PoC 記憶體的判讀保存在 [當時的摘要](sample/poc/checkpoint-summary.json)。這份教學 TAR 無法用來還原容器或重做記憶體搜尋。[封存來源與重建方式](docs/checkpoint-analysis.md#公開封存的來源與重建)
+原 PoC 的測試 app 收到 `POST /incident` 後，自己產生一段隨機 marker，寫入自身程序的記憶體，並把 marker 的 SHA-256 記進應用日誌與事件回應。公開 Lab 可以查看這兩項證據：
+
+- **核對 marker 的 SHA-256**。在 [應用日誌 `application.jsonl`](sample/poc/application.jsonl) 找 `synthetic_incident`，把該筆的 `marker_sha256` 與 [應用事件 `incident.json`](sample/poc/incident.json) 的同名欄位比對。
+- **查看原 PoC 的記憶體命中結果**。在 [公開摘要 `checkpoint-summary.json`](sample/poc/checkpoint-summary.json) 找 `marker_hash_matches: true`。這是原 PoC 自製分析腳本 `correlate-offline.py` 的結果。腳本在原始 checkpoint 的記憶體頁中找到 marker，並確認其 SHA-256 與應用事件紀錄一致。可用當時的數字重算 PID 1 的虛擬位址。 [原 PoC 位址換算實例](docs/checkpoint-analysis.md#原-poc-實例從記憶體-marker-對回-pid-1-的虛擬位址)
+
+[checkpoint.tar](sample/poc/checkpoint.tar) 是依原 PoC 觀察重建的**合成教學封存**。它保留可由 `checkpointctl` 解析的 CRIU 程序、FD、socket 與合成 metadata。原始容器記憶體、可寫層、環境變數與叢集設定留在公開套件之外，因此這份 TAR 無法用來重做原 PoC 的記憶體搜尋或還原容器。 [封存來源與重建方式](docs/checkpoint-analysis.md#公開封存的來源與重建)
 
 `sample/poc/` 的 JSON／JSONL 其餘檔案是原 PoC 的實測節錄，保留時間及可交叉比對的欄位，並使用一致代稱。原 PoC 叢集已拆除。`sample/` 第一層另有 [純時間線合成練習](#選做純時間線合成練習)。
+
+公開樣本與簡報佐證的界線、以及每個附件對應的分析目的，見[素材對照表](docs/evidence-map.md)。完整原始叢集案件不在公開 repo；使用者不需要它也能完成本 Lab。
 
 ## 常見問題
 
